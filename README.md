@@ -1,44 +1,45 @@
-# Simulation Monte Carlo du transport de neutrons dans une cavité (MATH-H410)
+# Monte Carlo simulation of neutron transport in a cavity (MATH-H410)
 
-Voici mon projet pour le cours MATH-H410 *Monte Carlo Methods* (ULB, 2026-2027) — Adrien Willermain.
+This is my project for the course MATH-H410 *Monte Carlo Methods* (ULB, 2026-2027) — Adrien Willermain.
 
-Les méthodes (flowcharts, pseudo-codes, formules) sont décrites dans le rapport.
+The methods (flowcharts, pseudo-code, formulas) are described in the report.
 
 ## Installation
 
-Python 3 avec `numpy`, `numba` et `matplotlib` :
+Python 3 with `numpy`, `numba` and `matplotlib`:
 
 ```
 pip install numpy numba matplotlib
 ```
 
-## Utilisation
+## Usage
 
-Depuis le dossier `code/` :
+From the `code/` folder:
 
 ```
-python main.py                  # paramètres en tête de main.py (N = 1e7 histoires, tâche « global »)
-python main.py 1e6 cible        # N histoires par configuration, puis la tâche
+python main.py                  # parameters at the top of main.py (N = 1e7 histories, task "global")
+python main.py 1e6 cible        # N histories per configuration, then the task
 ```
 
-Tâches : `cible` (1a), `detecteur` (1b), `fer` (1c), `global` (1a, 1b et 1c, 5 configurations), `spectre`.
-Les résultats s'affichent dans le terminal et les figures dans des fenêtres : rien n'est écrit sur le disque.
-La réduction de variance (capture implicite + roulette russe, espérance au détecteur, longueur de trace dans la
-cible, splitting dans la porte) s'active ou se désactive en tête de `main.py` (tout à `False` : analogique).
+Tasks: `cible` (1a, target), `detecteur` (1b, detector), `fer` (1c, iron), `global` (1a, 1b and 1c, 5 configurations),
+`spectre` (spectrum).
+Results are printed in the terminal and figures are shown in windows: nothing is written to disk.
+Variance reduction (implicit capture + Russian roulette, expected value at the detector, track length in the
+target, splitting in the door) is switched on or off at the top of `main.py` (all `False`: analog simulation).
 
-Durée indicative : environ 1 min pour $10^6$ histoires par configuration.
+Indicative run time: about 1 min for $10^6$ histories per configuration.
 
-Outils (depuis `code/`) :
+Tools (from `code/`):
 ```
-python outils/balayage_W0.py         # efficacité en fonction du seuil W_0 de la roulette russe
-python outils/balayage_tranches.py   # efficacité de 1b en fonction du nombre de tranches de la porte
-python outils/trajectoires.py        # trajets de quelques neutrons sur la géométrie
+python outils/balayage_W0.py         # efficiency as a function of the Russian roulette threshold W_0
+python outils/balayage_tranches.py   # efficiency of 1b as a function of the number of slices in the door
+python outils/trajectoires.py        # paths of a few neutrons in the geometry
 ```
 
-`trajectoires.py` classe les histoires analogiques de deux configurations (sans sphère, sphère de 14.5 cm) :
-capture dans la cible, entrée dans le détecteur D, absorption dans le fer. Il rejoue ensuite quelques histoires
-de chaque catégorie et écrit leurs trajets dans `outils/trajectoires.html` (environ 1 min ; seul fichier écrit,
-dans le dossier du projet). Ouvrir ce fichier dans un navigateur, par exemple sous Windows :
+`trajectoires.py` sorts the analog histories of two configurations (no sphere, 14.5 cm sphere): capture in the
+target, entry into detector D, absorption in the iron. It then replays a few histories of each category and writes
+their paths to `outils/trajectoires.html` (about 1 min; the only file written, inside the project folder).
+Open this file in a web browser, for example on Windows:
 ```
 start outils\trajectoires.html
 ```
@@ -47,11 +48,11 @@ start outils\trajectoires.html
 
 ```
 code/
-  main.py         paramètres et lancement des configurations de la tâche choisie
-  algorithmes/    algorithmes 1 à 6 (source, transport, collision, thermique, élastique, inélastique)
-                  et réduction de variance
-  modele/         données nucléaires et milieux, sections efficaces, géométrie
-  simulation/     une histoire et N histoires, moyennes et incertitudes, affichage
-  outils/         balayages des réglages de la réduction de variance, visualisation des trajectoires (page HTML)
-data/             sections efficaces ENDF/B-VIII.0 (JANIS, OECD/NEA), voir data/README.txt
+  main.py         parameters and run of the configurations of the chosen task
+  algorithmes/    algorithms 1 to 6 (source, transport, collision, thermal, elastic, inelastic)
+                  and variance reduction
+  modele/         nuclear data and media, cross sections, geometry
+  simulation/     one history and N histories, means and uncertainties, display
+  outils/         scans of the variance-reduction settings, neutron path visualisation (HTML page)
+data/             ENDF/B-VIII.0 cross sections (JANIS, OECD/NEA), see data/README.txt
 ```
