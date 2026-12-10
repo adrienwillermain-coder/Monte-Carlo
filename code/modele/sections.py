@@ -13,10 +13,6 @@ les sommes (sigma_t = sigma_s + sigma_a + sigma_in entre deux points de grille c
 grille). Une seule recherche d'intervalle et un seul poids w pour les quatre sections, car les
 MT d'un nucléide partagent la même grille.
 """
-if __name__ == "__main__":      # lancement direct du fichier (bouton Run) : rendre le dossier code/ importable
-    import os as _os, sys as _sys
-    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
-
 import numpy as np
 from numba import njit
 
@@ -56,16 +52,3 @@ def Sigma_t_noyaux(M, E, donnees):
         sigma_t_E, _, _, _ = sections_noyau(numeros_noyaux[j], E, donnees)
         Sigma_t_par_noyau[j] = densites[j] * sigma_t_E
     return Sigma_t_par_noyau
-
-
-# --- Exemple : lancement direct du fichier -------------------------------------
-if __name__ == "__main__":
-    from modele.donnees import charger_donnees, NOMS_MILIEUX
-    donnees, noms = charger_donnees()
-    for M in range(1, len(NOMS_MILIEUX)):
-        for E in (2.0, 2.53e-8):
-            Sigma_t_par_noyau = Sigma_t_noyaux(M, E, donnees)
-            numeros_noyaux, _ = get_noyaux_milieu(M, donnees)
-            Sigma_t_M = Sigma_t_par_noyau.sum()
-            parts = ", ".join(f"{noms[n]} {S / Sigma_t_M:.3f}" for n, S in zip(numeros_noyaux, Sigma_t_par_noyau))
-            print(f"{NOMS_MILIEUX[M]:8s} E = {E:.2e} MeV  Sigma_t = {Sigma_t_M:.4g} cm^-1  [{parts}]")

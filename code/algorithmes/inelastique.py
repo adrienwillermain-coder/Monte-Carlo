@@ -16,10 +16,6 @@ Appelé seulement si r = in (Algo 3). sigma_in = 0 pour E <= E_s (donnees.py), d
 et gamma est réel ; max(0, .) ne sert que de sécurité d'arrondi. Un seul tirage par appel.
 La position ne change pas ; phi_out n'est pas ramené dans [0, 2 pi[.
 """
-if __name__ == "__main__":      # lancement direct du fichier (bouton Run) : rendre le dossier code/ importable
-    import os as _os, sys as _sys
-    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
-
 import math
 from numba import njit
 
@@ -43,18 +39,3 @@ def inelastique(n, E_in, phi_in, donnees):
     theta_L = math.atan2(A_gamma * math.sin(theta_c), 1.0 + A_gamma * math.cos(theta_c))   # angle labo
     phi_out = phi_in + theta_L
     return E_out, phi_out
-
-
-# --- Exemple : lancement direct du fichier -------------------------------------
-if __name__ == "__main__":
-    from modele.donnees import charger_donnees
-    from algorithmes.source import init_rng
-    donnees, noms = charger_donnees()
-    init_rng(1)
-    for nom in ("C12", "Fe56", "W186"):
-        n = noms.index(nom)
-        E_s, E_1 = get_seuil_inel(n, donnees)
-        E_in = max(2.0, 1.2 * E_s)
-        tirages = [inelastique(n, E_in, 0.0, donnees) for _ in range(4)]
-        print(f"{nom:5s} (E_1 = {E_1:.3f} MeV) E_in = {E_in:.2f} MeV, phi_in = 0 : " +
-              ", ".join(f"({E:.3f} MeV, {math.degrees(p):+.1f}°)" for E, p in tirages))

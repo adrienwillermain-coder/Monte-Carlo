@@ -28,10 +28,6 @@ X_MAX = 80.0        # bord droit de la zone non tuée derrière la trappe
 EPS = 1e-8          # cm, pour ne pas retrouver la frontière sur laquelle on est posé
 # ======================================================================================
 
-if __name__ == "__main__":      # lancement direct du fichier (bouton Run) : rendre le dossier code/ importable
-    import os as _os, sys as _sys
-    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
-
 import math
 import numpy as np
 from numba import njit
@@ -135,13 +131,3 @@ def dist_to_frontiere(x, y, phi, x_lines, y_lines, cercles):
             if EPS < t < d:
                 d = t
     return d
-
-
-# --- Exemple : lancement direct du fichier -------------------------------------
-if __name__ == "__main__":
-    from modele.donnees import NOMS_MILIEUX
-    cercles_config, disques_config = cercles(12.0), disques(12.0)
-    for (x, y, phi_deg) in ((20, 0, 0), (20, 0, 30), (0, 45, -90), (0, 0, 17), (-20, 0, 0), (56, 0, 0)):
-        d = dist_to_frontiere(x, y, math.radians(phi_deg), X_LINES, Y_LINES, cercles_config)
-        M = milieu(float(x), float(y), disques_config, RECTANGLES)
-        print(f"r = ({x:>4}, {y:>3}) [{NOMS_MILIEUX[M] if M >= 0 else 'tué'}], phi = {phi_deg:>4} deg  ->  d = {d:.6g} cm")

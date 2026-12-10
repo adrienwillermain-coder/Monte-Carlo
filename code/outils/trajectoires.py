@@ -1,56 +1,46 @@
 """
-Visualisation des trajets des neutrons (simulation analogique), histoire par histoire, dans une fenêtre.
+Visualisation pédagogique : trajets des neutrons, histoire par histoire -> trajectoires.html
 
-Terminal (depuis code/) : python outils/trajectoires.py
-Rien n'est écrit sur le disque.
+Lancer : python trajectoires.py   puis ouvrir trajectoires.html dans un navigateur.
 
-Principe : chaque histoire h a sa propre graine (SEED0 + h) et est suivie par tracer (même boucle que
-suivre_neutron en analogique, avec l'enregistrement de chaque événement). On garde N_HASARD histoires prises au
-hasard et, parmi les N_CLASSEES premières, au plus N_PAR_CAT histoires de chaque catégorie (capture dans la
-cible, entrée dans D, absorption dans le fer). Une figure par configuration, une case par catégorie.
+Principe : chaque histoire h a sa propre graine (SEED0 + h). Un premier passage rapide (suivre_neutron, comme
+le main) classe les histoires (capture dans la cible ? entrée dans D ? absorption dans le fer ?) ;
+on rejoue ensuite les histoires choisies avec la même graine, en enregistrant chaque événement
+(tracer = même boucle que suivre_neutron, plus l'enregistrement). Les fausses frontières (M' = M) sont retirées.
 """
-# ============================ Paramètres =============================================
-CONFIGS = [("Sans sphère", None), ("Sphère R_ext = 14.5 cm", 14.5)]   # (nom, R_ext)
-N_CLASSEES = 200_000      # histoires parcourues pour trouver les catégories
-N_HASARD = 30             # histoires « au hasard » affichées
-N_PAR_CAT = 10            # histoires affichées par catégorie
-SEED0 = 1000
-# ======================================================================================
+if __name__ == "__main__":      # lancement direct du fichier (bouton Run) : rendre le dossier code/ importable
+    import os as _os, sys as _sys
+    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 
-import os
-import sys
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-import math
+import os, json, math, time
 import numpy as np
-import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle, Circle
 from numba import njit
 
-from modele.donnees import charger_donnees, VIDE, PE, PE_BORE, CD, FE, W186, DET, TUE
+from modele.donnees import charger_donnees, NOMS_MILIEUX, DET, TUE
 from algorithmes.source import construire_table_F, sample_source, init_rng
 from algorithmes.transport import transport
 from algorithmes.collision import collision, ABS, ELAS
 from algorithmes.thermique import thermique, E_C
 from algorithmes.elastique import elastique
 from algorithmes.inelastique import inelastique
-from modele.geometrie import dist_to_frontiere, milieu, disques, cercles, RECTANGLES, X_LINES, Y_LINES, EPS
+from modele.geometrie import dist_to_frontiere, milieu, disques, cercles, RECTANGLES, X_LINES, Y_LINES, R_EXT_SET4, EPS
+from simulation.histoire import suivre_neutron
 
-SOURCE, COLLISION, ABSORPTION, FRONTIERE, ENTREE_D, PERDU = 0, 1, 2, 3, 4, 5   # types d'événements
-NMAX = 100_000            # événements enregistrés au plus par histoire
-COULEURS_MILIEUX = {VIDE: "white", PE: "#cfe8cf", PE_BORE: "#9fd29f", CD: "#4a7fd4", FE: "#b0b0b0",
-                    W186: "#d62728", DET: "#ffbf00"}
+# types d'événements enregistrés
+SOURCE, ELAS_, THERM_, INEL_, ABS_, FRONT, ENTREE_D, PERDU = 0, 1, 2, 3, 4, 5, 6, 7
+NMAX = 200_000            # points enregistrés au plus par histoire
+SEED0 = 1000
+
+CONFIGS = [("Sans sphère", None, 500_000), ("Sphère R4", R_EXT_SET4[-1], 1_000_000)]   # (nom, R_ext, histoires classées)
+N_HASARD, N_PAR_CAT = 200, 40
 
 
 @njit(cache=True)
 def tracer(x, y, E, phi, donnees, disques_config, cercles_config, rectangles, x_lines, y_lines, points):
-    """
-    Suit un neutron (analogique) en enregistrant chaque événement : points[k] = (x, y, type, milieu).
-    output : nombre d'événements enregistrés
-    """
+    """Même boucle que suivre_neutron (simulation/histoire.py) ; points[k] = (x, y, E après l'événement, type, milieu, nucléide)."""
     k = 0
     M = milieu(x, y, disques_config, rectangles)
-    points[k, 0], points[k, 1], points[k, 2], points[k, 3] = x, y, SOURCE, M
+    points[k, 0], points[k, 1], points[k, 2], points[k, 3], points[k, 4], points[k, 5] = x, y, E, SOURCE, M, -1
     k += 1
     while k < points.shape[0]:
         s = transport(M, E, donnees)
@@ -60,23 +50,27 @@ def tracer(x, y, E, phi, donnees, disques_config, cercles_config, rectangles, x_
             y += s * math.sin(phi)
             n, r = collision(M, E, donnees)
             if r == ABS:
-                points[k, 0], points[k, 1], points[k, 2], points[k, 3] = x, y, ABSORPTION, M
-                return k + 1
-            if r == ELAS:
+                t = ABS_
+            elif r == ELAS:
                 if E < E_C:
                     E, phi = thermique()
+                    t = THERM_
                 else:
                     E, phi = elastique(n, E, phi, donnees)
+                    t = ELAS_
             else:
                 E, phi = inelastique(n, E, phi, donnees)
-            points[k, 0], points[k, 1], points[k, 2], points[k, 3] = x, y, COLLISION, M
+                t = INEL_
+            points[k, 0], points[k, 1], points[k, 2], points[k, 3], points[k, 4], points[k, 5] = x, y, E, t, M, n
             k += 1
+            if r == ABS:
+                return k
         else:
             x += d * math.cos(phi)
             y += d * math.sin(phi)
             M = milieu(x + EPS * math.cos(phi), y + EPS * math.sin(phi), disques_config, rectangles)
-            t = PERDU if M == TUE else (ENTREE_D if M == DET else FRONTIERE)
-            points[k, 0], points[k, 1], points[k, 2], points[k, 3] = x, y, t, M
+            t = PERDU if M == TUE else (ENTREE_D if M == DET else FRONT)
+            points[k, 0], points[k, 1], points[k, 2], points[k, 3], points[k, 4], points[k, 5] = x, y, E, t, M, -1
             k += 1
             if M == TUE:
                 return k
@@ -84,56 +78,82 @@ def tracer(x, y, E, phi, donnees, disques_config, cercles_config, rectangles, x_
 
 
 @njit(cache=True)
-def suivre(h, seed0, table_E, table_F, donnees, disques_config, cercles_config, rectangles, x_lines, y_lines, points):
-    """Histoire h (graine seed0 + h) : tire la source puis appelle tracer."""
+def classer(N, seed0, table_E, table_F, donnees, disques_config, cercles_config, rectangles, x_lines, y_lines):
+    """flags[h] = (capture dans la cible, entrée dans D, absorption dans le fer) pour l'histoire de graine seed0 + h."""
+    flags = np.zeros((N, 3), dtype=np.int8)
+    N_tr = 20
+    scores_tranches = np.zeros(N_tr)
+    pile = np.zeros((10, 7))
+    bilan_histoire = np.zeros(4, dtype=np.int64)
+    spectre_histoire = np.zeros(1)
+    for h in range(N):
+        init_rng(seed0 + h)
+        (x, y), E, phi = sample_source(table_E, table_F)
+        scores_tranches[:] = 0.0
+        bilan_histoire[:] = 0
+        # mode analogique : pas de capture implicite, ni d'espérance dans D, ni de longueur de trace, ni de splitting
+        score_cible, score_D, nb_evenements, nb_collisions, nc, ncop = suivre_neutron(
+            x, y, E, phi, donnees, disques_config, cercles_config, rectangles, x_lines, y_lines,
+            0.5, N_tr, 10_000_000, scores_tranches, False, False, 0.2, False,
+            False, 4, pile, bilan_histoire, False, spectre_histoire)
+        flags[h, 0] = score_cible > 0
+        flags[h, 1] = score_D > 0
+        flags[h, 2] = scores_tranches.sum() > 0          # absorption dans le fer
+    return flags
+
+
+@njit(cache=True)
+def rejouer(h, seed0, table_E, table_F, donnees, disques_config, cercles_config, rectangles, x_lines, y_lines, points):
     init_rng(seed0 + h)
     (x, y), E, phi = sample_source(table_E, table_F)
     return tracer(x, y, E, phi, donnees, disques_config, cercles_config, rectangles, x_lines, y_lines, points)
 
 
-def dessiner_geometrie(ax, disques_config):
-    """Rectangles puis disques, du plus grand au plus petit (l'ordre inverse de la recherche du milieu)."""
-    for xmin, xmax, ymin, ymax, M in RECTANGLES[::-1]:
-        ax.add_patch(Rectangle((xmin, ymin), xmax - xmin, ymax - ymin, facecolor=COULEURS_MILIEUX[int(M)],
-                               edgecolor="none", zorder=0))
-    for cx, cy, R, M in disques_config[::-1]:
-        ax.add_patch(Circle((cx, cy), R, facecolor=COULEURS_MILIEUX[int(M)], edgecolor="none", zorder=0))
-    ax.set_xlim(-52, 82)
-    ax.set_ylim(-52, 52)
-    ax.set_aspect("equal")
-    ax.set_xticks([])
-    ax.set_yticks([])
+def histoire_json(h, points, k):
+    """Liste compacte des événements ; retire les fausses frontières (milieu inchangé)."""
+    L, M_prec = [], None
+    for i in range(k):
+        x, y, E, t, M, n = points[i]
+        t, M, n = int(t), int(M), int(n)
+        if t == FRONT and M == M_prec:
+            continue
+        L.append([round(x, 5), round(y, 5), float(f"{E:.5g}"), t, M, n])
+        M_prec = M
+    return {"h": int(h), "p": L}
 
 
-donnees, _ = charger_donnees()
-table_E, table_F = construire_table_F()
-points = np.zeros((NMAX, 4))
-for nom, R_ext in CONFIGS:
-    disques_config, cercles_config = disques(R_ext), cercles(R_ext)
-    categories = {"Au hasard": [], "Capture dans la cible": [], "Entrée dans le détecteur D": [],
-                  "Absorption dans le fer": []}
-    for h in range(N_CLASSEES):
-        k = suivre(h, SEED0, table_E, table_F, donnees, disques_config, cercles_config, RECTANGLES, X_LINES, Y_LINES, points)
-        trajet = points[:k].copy()
-        if h < N_HASARD:
-            categories["Au hasard"].append(trajet)
-        dernier_type, dernier_milieu = int(trajet[-1, 2]), int(trajet[-1, 3])
-        if dernier_type == ABSORPTION and dernier_milieu == W186 and len(categories["Capture dans la cible"]) < N_PAR_CAT:
-            categories["Capture dans la cible"].append(trajet)
-        if (trajet[:, 2] == ENTREE_D).any() and len(categories["Entrée dans le détecteur D"]) < N_PAR_CAT:
-            categories["Entrée dans le détecteur D"].append(trajet)
-        if dernier_type == ABSORPTION and dernier_milieu == FE and len(categories["Absorption dans le fer"]) < N_PAR_CAT:
-            categories["Absorption dans le fer"].append(trajet)
+def main():
+    donnees, noms = charger_donnees()
+    table_E, table_F = construire_table_F()
+    points = np.zeros((NMAX, 6))
+    data = {"milieux": NOMS_MILIEUX, "noyaux": noms, "rects": RECTANGLES.tolist(), "configs": []}
+    for nom, R_ext, N in CONFIGS:
+        disques_config, cercles_config = disques(R_ext), cercles(R_ext)
+        t0 = time.perf_counter()
+        flags = classer(N, SEED0, table_E, table_F, donnees, disques_config, cercles_config, RECTANGLES, X_LINES, Y_LINES)
+        print(f"{nom} : {N} histoires classées en {time.perf_counter() - t0:.0f} s ; "
+              f"cible {flags[:, 0].sum()}, D {flags[:, 1].sum()}, fer {flags[:, 2].sum()}")
+        cats = {"Au hasard": list(range(N_HASARD)),
+                "Capture dans la cible": list(np.nonzero(flags[:, 0])[0][:N_PAR_CAT]),
+                "Entrée dans le détecteur D": list(np.nonzero(flags[:, 1])[0][:N_PAR_CAT]),
+                "Absorption dans le fer": list(np.nonzero(flags[:, 2])[0][:N_PAR_CAT])}
+        cfg = {"nom": nom, "disques": disques_config.tolist(), "N_classees": N,
+               "comptes": {"Capture dans la cible": int(flags[:, 0].sum()),
+                           "Entrée dans le détecteur D": int(flags[:, 1].sum()),
+                           "Absorption dans le fer": int(flags[:, 2].sum())},
+               "cats": {}}
+        for c, hs in cats.items():
+            cfg["cats"][c] = [histoire_json(h, points, rejouer(h, SEED0, table_E, table_F, donnees, disques_config, cercles_config, RECTANGLES,
+                                                               X_LINES, Y_LINES, points)) for h in hs]
+        data["configs"].append(cfg)
+    dossier = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(dossier, "trajectoires_modele.html"), encoding="utf-8") as f:
+        html = f.read().replace("/*DONNEES*/null", json.dumps(data, separators=(",", ":")))
+    sortie = os.path.join(dossier, "trajectoires.html")
+    with open(sortie, "w", encoding="utf-8") as f:
+        f.write(html)
+    print(f"-> {sortie} ({os.path.getsize(sortie) / 1e6:.1f} Mo)")
 
-    fig, axes = plt.subplots(2, 2, figsize=(11, 8.5))
-    fig.canvas.manager.set_window_title(f"Trajectoires - {nom}")
-    fig.suptitle(f"{nom} : trajets des neutrons (analogique, {N_CLASSEES:.0e} histoires parcourues)")
-    for ax, (categorie, trajets) in zip(axes.flat, categories.items()):
-        dessiner_geometrie(ax, disques_config)
-        for trajet in trajets:
-            ax.plot(trajet[:, 0], trajet[:, 1], lw=0.6, alpha=0.8)
-            ax.plot(trajet[-1, 0], trajet[-1, 1], "kx", ms=3)        # fin de l'histoire
-        ax.plot(0.0, 45.0, "r*", ms=8)                                 # source S
-        ax.set_title(f"{categorie} ({len(trajets)} histoires)", fontsize=10)
-    fig.tight_layout()
-plt.show()
+
+if __name__ == "__main__":
+    main()

@@ -13,10 +13,6 @@ Jamais appelé dans le vide (Algorithm 2 : s = inf).
 Suite dans le main : a -> fin de l'histoire (capture comptée si W-186) ; s -> thermique (Algo 4)
 si E < E_c, sinon élastique (Algo 5) ; in -> inélastique (Algo 6).
 """
-if __name__ == "__main__":      # lancement direct du fichier (bouton Run) : rendre le dossier code/ importable
-    import os as _os, sys as _sys
-    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
-
 from numba import njit
 
 from algorithmes.source import rng
@@ -70,15 +66,3 @@ def collision(M, E, donnees):
     else:
         r = INEL
     return n, r
-
-
-# --- Exemple : lancement direct du fichier -------------------------------------
-if __name__ == "__main__":
-    from modele.donnees import charger_donnees, NOMS_MILIEUX, PE_BORE, FE, W186
-    from algorithmes.source import init_rng
-    donnees, noms = charger_donnees()
-    init_rng(1)
-    for M, E in ((PE_BORE, 2.53e-8), (FE, 2.0), (W186, 18.84e-6)):
-        tirages = [collision(M, E, donnees) for _ in range(5)]
-        print(f"{NOMS_MILIEUX[M]:8s} E = {E:.3g} MeV : " +
-              ", ".join(f"{noms[n]}/{NOMS_REACTIONS[r]}" for n, r in tirages))

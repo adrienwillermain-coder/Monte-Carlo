@@ -1,13 +1,6 @@
 # Simulation Monte Carlo du transport de neutrons dans une cavité (MATH-H410)
 
-Projet du cours MATH-H410 *Monte Carlo Methods* (ULB, 2026-2027) — Adrien Willermain.
-
-Transport de neutrons en 2D depuis une source ponctuelle de $^{252}$Cf dans une cavité blindée (PE boré, Cd),
-avec ou sans sphère de Bonner autour de la cible ($^{186}$W). Grandeurs calculées :
-- **1a** : captures $(n,\gamma)$ dans la cible, sans sphère et avec chacune des 4 sphères ;
-- **1b** : comptages du détecteur D derrière la porte ;
-- **1c** : profil d'activation du fer de la porte en fonction de la profondeur ;
-- spectre à la position de la cible (cible retirée), sans sphère et avec la sphère de 12 cm.
+Voici mon projet pour le cours MATH-H410 *Monte Carlo Methods* (ULB, 2026-2027) — Adrien Willermain.
 
 Les méthodes (flowcharts, pseudo-codes, formules) sont décrites dans le rapport.
 
@@ -42,6 +35,14 @@ python outils/balayage_tranches.py   # efficacité de 1b en fonction du nombre d
 python outils/trajectoires.py        # trajets de quelques neutrons sur la géométrie
 ```
 
+`trajectoires.py` classe les histoires analogiques de deux configurations (sans sphère, sphère de 14.5 cm) :
+capture dans la cible, entrée dans le détecteur D, absorption dans le fer. Il rejoue ensuite quelques histoires
+de chaque catégorie et écrit leurs trajets dans `outils/trajectoires.html` (environ 1 min ; seul fichier écrit,
+dans le dossier du projet). Ouvrir ce fichier dans un navigateur, par exemple sous Windows :
+```
+start outils\trajectoires.html
+```
+
 ## Organisation
 
 ```
@@ -51,9 +52,6 @@ code/
                   et réduction de variance
   modele/         données nucléaires et milieux, sections efficaces, géométrie
   simulation/     une histoire et N histoires, moyennes et incertitudes, affichage
-  outils/         balayages des réglages de la réduction de variance, visualisation des trajectoires
+  outils/         balayages des réglages de la réduction de variance, visualisation des trajectoires (page HTML)
 data/             sections efficaces ENDF/B-VIII.0 (JANIS, OECD/NEA), voir data/README.txt
 ```
-
-Chaque fichier de `algorithmes/` et `modele/` peut aussi être lancé seul (`python algorithmes/source.py`, ...)
-pour un petit exemple.

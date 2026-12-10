@@ -19,10 +19,6 @@ Splitting et roulette d'importance dans la porte (cours, slides 17-20) : la port
 Roulette russe (cours, slide 18), juste après la capture implicite : si W < W_0, tirer xi ;
   xi < W_0 : survie avec W <- W / W_0 ; sinon le neutron est tué (W = 0). E[W après] = W_0 (W / W_0) = W.
 """
-if __name__ == "__main__":      # lancement direct du fichier (bouton Run) : rendre le dossier code/ importable
-    import os as _os, sys as _sys
-    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
-
 from numba import njit
 
 from algorithmes.source import rng

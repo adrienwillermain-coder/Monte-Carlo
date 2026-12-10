@@ -12,10 +12,6 @@ Appelé seulement si r = s (Algo 3) et E_in < E_c. Ni E_in, ni phi_in, ni le nuc
 (la thermalisation efface la mémoire du neutron). La position ne change pas.
 Unités : MeV.
 """
-if __name__ == "__main__":      # lancement direct du fichier (bouton Run) : rendre le dossier code/ importable
-    import os as _os, sys as _sys
-    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
-
 import math
 from numba import njit
 
@@ -37,12 +33,3 @@ def thermique():
     xi3 = rng()
     phi_out = 2.0 * math.pi * xi3                              # direction isotrope dans le plan
     return E_out, phi_out
-
-
-# --- Exemple : lancement direct du fichier -------------------------------------
-if __name__ == "__main__":
-    from algorithmes.source import init_rng
-    init_rng(1)
-    for _ in range(5):
-        E, p = thermique()
-        print(f"E_out = {E * 1e6:.4f} eV, phi_out = {math.degrees(p):6.1f}°")

@@ -8,10 +8,6 @@ CDF analytique (x = E/T) :
 F n'est pas inversible analytiquement -> table (E_j, F_j) construite une fois,
 puis inversion par interpolation linéaire (corde) entre E_j et E_{j+1}.
 """
-if __name__ == "__main__":      # lancement direct du fichier (bouton Run) : rendre le dossier code/ importable
-    import os as _os, sys as _sys
-    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
-
 import math
 import numpy as np
 from numba import njit
@@ -82,13 +78,3 @@ def sample_source(table_E, table_F, r=R_SOURCE):
     E = E_j + (xi2 - F_j) / (F_j1 - F_j) * (E_j1 - E_j)
 
     return r, E, phi
-
-
-# --- Exemple : lancement direct du fichier -------------------------------------
-if __name__ == "__main__":
-    table_E, table_F = construire_table_F()
-    init_rng(1)
-    print("5 neutrons de source :")
-    for _ in range(5):
-        r, E, phi = sample_source(table_E, table_F)
-        print(f"  r = {r} cm   E = {E:7.4f} MeV   phi = {phi:6.4f} rad")

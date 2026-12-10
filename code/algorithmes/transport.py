@@ -7,10 +7,6 @@ Loi exponentielle de paramètre Sigma_t^M(E), tirée par inversion de la CDF :
 Sigma_t^M(E) = sum_i N_i sigma_t,i(E), sigma_t,i interpolée linéairement (lin-lin) dans les tables.
 Le calcul de d (distance à la frontière) et le test s < d ne sont pas ici (géométrie).
 """
-if __name__ == "__main__":      # lancement direct du fichier (bouton Run) : rendre le dossier code/ importable
-    import os as _os, sys as _sys
-    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
-
 import math
 import numpy as np
 from numba import njit
@@ -57,14 +53,3 @@ def transport(M, E, donnees):
         xi = rng()
         s = -math.log(1.0 - xi) / Sigma_t
     return s
-
-
-# --- Exemple : lancement direct du fichier -------------------------------------
-if __name__ == "__main__":
-    from modele.donnees import charger_donnees, NOMS_MILIEUX
-    from algorithmes.source import init_rng
-    donnees, _ = charger_donnees()
-    init_rng(1)
-    for M in range(len(NOMS_MILIEUX)):
-        for E in (2.0, 1e-6):
-            print(f"{NOMS_MILIEUX[M]:8s} E = {E:.1e} MeV   s = {transport(M, E, donnees):.4g} cm")

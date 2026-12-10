@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Trajets des neutrons — histoire par histoire</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; color: #222; height: 100vh; display: flex; overflow: hidden; }
+  #vue { flex: 1; position: relative; background: #ececec; }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  #panneau { width: 400px; border-left: 1px solid #ccc; display: flex; flex-direction: column; background: #fafafa; }
+  .bloc { padding: 10px 12px; border-bottom: 1px solid #e0e0e0; }
+  h1 { font-size: 16px; margin: 0 0 6px 0; }
+  label { font-size: 12px; color: #555; display: block; margin-top: 6px; }
+  select, button { font-size: 13px; padding: 3px 6px; }
+  select { width: 100%; }
+  .ligne { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+  button { cursor: pointer; border: 1px solid #bbb; background: #fff; border-radius: 4px; }
+  button:hover { background: #eef; }
+  #resume { font-size: 13px; margin-top: 6px; }
+  #evts { flex: 1; overflow-y: auto; margin: 0; padding: 6px 12px 6px 30px; font-size: 13px; }
+  #evts li { padding: 2px 0; color: #aaa; cursor: pointer; }
+  #evts li.vu { color: #222; }
+  #evts li.courant { font-weight: bold; background: #fff3c4; }
+  #legende { font-size: 12px; }
+  .pastille { display: inline-block; width: 12px; height: 12px; border: 1px solid #888; vertical-align: middle; margin-right: 3px; }
+  #barre { height: 10px; border: 1px solid #888; margin-top: 4px; }
+  .graduations { display: flex; justify-content: space-between; font-size: 11px; color: #555; }
+  #aide { position: absolute; left: 10px; bottom: 8px; font-size: 12px; color: #555; background: rgba(255,255,255,0.8); padding: 3px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div id="vue"><canvas id="c"></canvas>
+  <div id="aide">Molette : zoom · glisser : déplacer · ← → : événement précédent / suivant · ↑ ↓ : histoire · espace : lecture</div>
+</div>
+<div id="panneau">
+  <div class="bloc">
+    <h1>Trajets des neutrons, histoire par histoire</h1>
+    <label>Configuration</label><select id="selCfg"></select>
+    <label>Histoires</label><select id="selCat"></select>
+    <div class="ligne">
+      <button id="bPrec">◀ histoire</button><span id="numH"></span><button id="bSuiv">histoire ▶</button>
+    </div>
+    <div class="ligne">
+      <button id="bLecture">▶ Lecture</button><button id="bTout">Tout afficher</button><button id="bDebut">⟲</button>
+      <select id="selVit" style="width:auto">
+        <option value="1">1 évt/s</option><option value="3" selected>3 évts/s</option><option value="10">10 évts/s</option>
+        <option value="30">30 évts/s</option><option value="100">100 évts/s</option></select>
+    </div>
+    <div class="ligne"><label style="margin:0;font-size:13px;color:#222"><input type="checkbox" id="chkDefile"> Défilé automatique des histoires</label>
+      <select id="selPause" style="width:auto"><option value="0.5">pause 0.5 s</option><option value="1.5" selected>pause 1.5 s</option><option value="3">pause 3 s</option></select>
+    </div>
+    <div class="ligne"><input type="range" id="curseur" min="1" max="1" value="1" style="flex:1"><span id="numE"></span></div>
+    <div class="ligne">Zoom :
+      <button data-z="tout">Tout</button><button data-z="trappe">Trappe et D</button>
+      <button data-z="sphere">Sphère</button><button data-z="cible">Cible</button><button id="bSuivre">Suivre le neutron</button>
+    </div>
+    <div id="resume"></div>
+  </div>
+  <ol id="evts"></ol>
+  <div class="bloc" id="legende"></div>
+</div>
+<script>
+const DATA = /*DONNEES*/null;
+const MIL = DATA.milieux;
+const COUL = ["#ffffff", "#cfe8c4", "#9fcf9a", "#2f6fe0", "#9a9a9a", "#8b1e1e", "#f2c230"];  // vide, PE, PE boré, Cd, Fe, W-186, D
+const ZOOMS = { tout: [-55, 85, -55, 55], trappe: [35, 85, -25, 25], sphere: [-16, 16, -16, 16], cible: [-0.25, 0.25, -0.25, 0.25] };
+const T = { SOURCE: 0, ELAS: 1, THERM: 2, INEL: 3, ABS: 4, FRONT: 5, ENTREE_D: 6, PERDU: 7 };
+const W186 = 5, FE = 4;
+
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let cfg = 0, cat = null, idx = 0, step = 1, lecture = false, suivre = false;
+let vue = { cx: 15, cy: 0, s: 6 };          // centre (cm) et échelle (px/cm)
+let dernier = 0, acc = 0, attente = -1;   // attente : secondes avant l'histoire suivante (défilé)
+
+// ---------- utilitaires ----------
+function fE(E) {                          // E en MeV -> texte
+  const eV = E * 1e6;
+  if (eV >= 1e6) return (eV / 1e6).toPrecision(3) + " MeV";
+  if (eV >= 1e3) return (eV / 1e3).toPrecision(3) + " keV";
+  return eV.toPrecision(3) + " eV";
+}
+function noyau(n) { return n < 0 ? "" : DATA.noyaux[n].replace(/([A-Za-z]+)(\d+)/, "$1-$2"); }
+function eps(E) { return E < 0.125e-6 ? 0.9 : (E < 10e-6 ? 0.1 : 0.001); }
+const STOPS = [[0, [48, 18, 59]], [0.2, [70, 98, 215]], [0.4, [26, 228, 182]], [0.6, [164, 252, 60]], [0.8, [251, 128, 34]], [1, [122, 4, 3]]];
+const LMIN = -3, LMAX = Math.log10(2e7);  // log10(E en eV) : 1 meV ... 20 MeV
+function couleurE(E) {
+  let t = (Math.log10(Math.max(E * 1e6, 1e-6)) - LMIN) / (LMAX - LMIN);
+  t = Math.min(1, Math.max(0, t));
+  for (let i = 1; i < STOPS.length; i++) if (t <= STOPS[i][0]) {
+    const [a, ca] = STOPS[i - 1], [b, cb] = STOPS[i], u = (t - a) / (b - a);
+    return `rgb(${ca.map((v, k) => Math.round(v + u * (cb[k] - v))).join(",")})`;
+  }
+}
+function histoires() { return DATA.configs[cfg].cats[cat]; }
+function hist() { return histoires()[idx]; }
+
+// ---------- vue ----------
+function taille() {
+  const r = window.devicePixelRatio || 1, b = cv.getBoundingClientRect();
+  cv.width = b.width * r; cv.height = b.height * r;
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+}
+function zoom(nom) {
+  const [x0, x1, y0, y1] = ZOOMS[nom], b = cv.getBoundingClientRect();
+  vue.cx = (x0 + x1) / 2; vue.cy = (y0 + y1) / 2;
+  vue.s = 0.95 * Math.min(b.width / (x1 - x0), b.height / (y1 - y0));
+  suivre = false; dessiner();
+}
+function px(x, y) { const b = cv.getBoundingClientRect(); return [b.width / 2 + (x - vue.cx) * vue.s, b.height / 2 - (y - vue.cy) * vue.s]; }
+function monde(X, Y) { const b = cv.getBoundingClientRect(); return [vue.cx + (X - b.width / 2) / vue.s, vue.cy - (Y - b.height / 2) / vue.s]; }
+
+// ---------- dessin ----------
+function rect(x0, x1, y0, y1, coul) { const [a, b] = px(x0, y1), [c, d] = px(x1, y0); ctx.fillStyle = coul; ctx.fillRect(a, b, c - a, d - b); }
+function disque(cx, cy, R, coul, trait) {
+  const [a, b] = px(cx, cy); ctx.beginPath(); ctx.arc(a, b, Math.max(R * vue.s, 0.5), 0, 2 * Math.PI);
+  if (coul) { ctx.fillStyle = coul; ctx.fill(); }
+  if (trait) { ctx.strokeStyle = trait; ctx.lineWidth = 1; ctx.stroke(); }
+}
+function geometrie() {
+  const b = cv.getBoundingClientRect();
+  ctx.fillStyle = "#e4e4e4"; ctx.fillRect(0, 0, b.width, b.height);          // zone tuée
+  const R = DATA.rects, D = DATA.configs[cfg].disques;
+  for (let i = R.length - 1; i >= 0; i--) rect(R[i][0], R[i][1], R[i][2], R[i][3], COUL[R[i][4]]);
+  for (let i = D.length - 1; i >= 0; i--) disque(D[i][0], D[i][1], D[i][2], COUL[D[i][3]], "#555");
+  // lignes rouges (bord de la zone non tuée)
+  const P = [[-50, -50], [50, -50], [50, -20], [80, -20], [80, 20], [50, 20], [50, 50], [-50, 50], [-50, -50]];
+  ctx.beginPath(); P.forEach(([x, y], i) => { const [a, c] = px(x, y); i ? ctx.lineTo(a, c) : ctx.moveTo(a, c); });
+  ctx.strokeStyle = "#d22"; ctx.setLineDash([8, 5]); ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+  // source et étiquettes
+  const [sx, sy] = px(0, 45); ctx.fillStyle = "#d22"; ctx.beginPath(); ctx.arc(sx, sy, 4, 0, 2 * Math.PI); ctx.fill();
+  ctx.fillStyle = "#333"; ctx.font = "12px Segoe UI, Arial";
+  ctx.fillText("S", sx + 6, sy - 4);
+  let [dx, dy] = px(60, 0); ctx.fillText("D", dx + 1.27 * vue.s + 3, dy - 3);
+  [dx, dy] = px(0, 0); ctx.fillText("T", dx + Math.max(0.05 * vue.s, 2) + 3, dy - 3);
+}
+function marqueur(t, X, Y) {
+  ctx.lineWidth = 1.5;
+  if (t === T.ELAS || t === T.THERM) { ctx.beginPath(); ctx.arc(X, Y, 3, 0, 2 * Math.PI); ctx.fillStyle = t === T.THERM ? "#4cc3ff" : "#fff"; ctx.fill(); ctx.strokeStyle = "#000"; ctx.stroke(); }
+  else if (t === T.INEL) { ctx.beginPath(); ctx.moveTo(X, Y - 5); ctx.lineTo(X + 5, Y + 4); ctx.lineTo(X - 5, Y + 4); ctx.closePath(); ctx.fillStyle = "#ff9800"; ctx.fill(); ctx.strokeStyle = "#000"; ctx.stroke(); }
+  else if (t === T.ABS) { ctx.strokeStyle = "#000"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X - 6, Y - 6); ctx.lineTo(X + 6, Y + 6); ctx.moveTo(X + 6, Y - 6); ctx.lineTo(X - 6, Y + 6); ctx.stroke(); }
+  else if (t === T.PERDU) { ctx.beginPath(); ctx.arc(X, Y, 6, 0, 2 * Math.PI); ctx.strokeStyle = "#d22"; ctx.lineWidth = 2.5; ctx.stroke(); }
+  else if (t === T.ENTREE_D) { ctx.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 3 : 8, a = Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(X + r * Math.cos(a), Y - r * Math.sin(a)); } ctx.closePath(); ctx.fillStyle = "#ffd400"; ctx.fill(); ctx.strokeStyle = "#000"; ctx.stroke(); }
+  else if (t === T.FRONT) { ctx.beginPath(); ctx.arc(X, Y, 1.5, 0, 2 * Math.PI); ctx.fillStyle = "#555"; ctx.fill(); }
+}
+function dessiner() {
+  geometrie();
+  if (!cat || !histoires().length) return;
+  const p = hist().p;
+  if (suivre) { vue.cx = p[step - 1][0]; vue.cy = p[step - 1][1]; geometrie(); }
+  ctx.lineWidth = 2; ctx.lineCap = "round";
+  for (let i = 0; i < step - 1; i++) {
+    const [a, b] = px(p[i][0], p[i][1]), [c, d] = px(p[i + 1][0], p[i + 1][1]);
+    ctx.strokeStyle = couleurE(p[i][2]); ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke();
+  }
+  for (let i = 1; i < step; i++) { const [X, Y] = px(p[i][0], p[i][1]); marqueur(p[i][3], X, Y); }
+  const [X, Y] = px(p[step - 1][0], p[step - 1][1]);                 // position actuelle
+  ctx.beginPath(); ctx.arc(X, Y, 7, 0, 2 * Math.PI); ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.stroke();
+}
+
+// ---------- textes ----------
+function texte(p, i) {
+  const [x, y, E, t, M, n] = p[i], Ep = i > 0 ? p[i - 1][2] : E, sur = `sur ${noyau(n)} (${MIL[M]})`;
+  switch (t) {
+    case T.SOURCE: {
+      const phi = p.length > 1 ? Math.atan2(p[1][1] - y, p[1][0] - x) * 180 / Math.PI : 0;
+      return `Naissance en S : E = ${fE(E)}, direction φ = ${((phi + 360) % 360).toFixed(0)}°`;
+    }
+    case T.FRONT: return `Frontière → ${MIL[M]}`;
+    case T.ENTREE_D: return `Entre dans le détecteur D (E = ${fE(E)}) : comptage + ε(E) = ${eps(E)}`;
+    case T.PERDU: return `Franchit une ligne rouge : perdu (fin d'histoire)`;
+    case T.ELAS: return `Choc élastique ${sur} : E ${fE(Ep)} → ${fE(E)}`;
+    case T.THERM: return `Diffusion thermique ${sur} (E < E_c) : E ${fE(Ep)} → ${fE(E)}`;
+    case T.INEL: return `Choc inélastique ${sur} : E ${fE(Ep)} → ${fE(E)}`;
+    case T.ABS: {
+      let s = `Absorption ${sur}, E = ${fE(E)} (fin d'histoire)`;
+      if (M === W186) s += " : capture (n,γ) dans la cible !";
+      if (M === FE) s += ` : tranche ${Math.min(19, Math.max(0, Math.floor((x - 45) / 0.5))) + 1} du fer (x = ${x.toFixed(2)} cm)`;
+      return s;
+    }
+  }
+}
+function listeEvts() {
+  const ol = document.getElementById("evts"); ol.innerHTML = "";
+  if (!histoires().length) return;
+  const p = hist().p;
+  p.forEach((_, i) => { const li = document.createElement("li"); li.textContent = texte(p, i); li.onclick = () => { step = i + 1; maj(); }; ol.appendChild(li); });
+  const nc = p.filter(q => q[3] >= 1 && q[3] <= 4).length, fin = p[p.length - 1][3] === T.PERDU ? "perdu" : "absorbé";
+  let l = 0; for (let i = 0; i < p.length - 1; i++) l += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]);
+  document.getElementById("resume").innerHTML = `<b>Histoire n° ${hist().h}</b> : ${nc} collisions, ${l.toFixed(1)} cm parcourus, ${fin}.`;
+}
+function maj() {
+  const L = histoires();
+  document.getElementById("numH").textContent = L.length ? `${idx + 1} / ${L.length}` : "aucune";
+  if (!L.length) { document.getElementById("evts").innerHTML = ""; document.getElementById("resume").textContent = "Aucune histoire de ce type trouvée."; dessiner(); return; }
+  const p = hist().p, cur = document.getElementById("curseur");
+  cur.max = p.length; cur.value = step;
+  document.getElementById("numE").textContent = `${step} / ${p.length}`;
+  [...document.getElementById("evts").children].forEach((li, i) => {
+    li.className = i < step - 1 ? "vu" : (i === step - 1 ? "vu courant" : "");
+    if (i === step - 1) li.scrollIntoView({ block: "nearest" });
+  });
+  dessiner();
+}
+function choisirHistoire(i) {
+  const L = histoires(); if (!L.length) { maj(); return; }
+  idx = (i + L.length) % L.length; step = 1; attente = -1; listeEvts(); lecture = true; boutonLecture(); maj();
+}
+function boutonLecture() { document.getElementById("bLecture").textContent = lecture ? "⏸ Pause" : "▶ Lecture"; }
+
+// ---------- menus ----------
+function remplirCats() {
+  const s = document.getElementById("selCat"), C = DATA.configs[cfg]; s.innerHTML = "";
+  Object.keys(C.cats).forEach(k => {
+    const o = document.createElement("option"); o.value = k;
+    o.textContent = k === "Au hasard" ? `Au hasard (${C.cats[k].length} premières histoires)`
+      : `${k} (${C.comptes[k]} sur ${C.N_classees.toLocaleString("fr")} histoires)`;
+    s.appendChild(o);
+  });
+  cat = s.value; choisirHistoire(0);
+}
+DATA.configs.forEach((c, i) => { const o = document.createElement("option"); o.value = i; o.textContent = c.nom; document.getElementById("selCfg").appendChild(o); });
+document.getElementById("selCfg").onchange = e => { cfg = +e.target.value; remplirCats(); };
+document.getElementById("selCat").onchange = e => { cat = e.target.value; choisirHistoire(0); };
+document.getElementById("bPrec").onclick = () => choisirHistoire(idx - 1);
+document.getElementById("bSuiv").onclick = () => choisirHistoire(idx + 1);
+document.getElementById("bLecture").onclick = () => { attente = -1; if (step >= hist().p.length) step = 1; lecture = !lecture; boutonLecture(); maj(); };
+document.getElementById("bTout").onclick = () => { attente = -1; step = hist().p.length; lecture = false; boutonLecture(); maj(); };
+document.getElementById("bDebut").onclick = () => { step = 1; maj(); };
+document.getElementById("curseur").oninput = e => { attente = -1; step = +e.target.value; lecture = false; boutonLecture(); maj(); };
+document.getElementById("chkDefile").onchange = e => {
+  if (e.target.checked && !lecture && cat && histoires().length) {
+    if (step >= hist().p.length) attente = 0.01; else { lecture = true; boutonLecture(); }
+  }
+  if (!e.target.checked) attente = -1;
+};
+document.getElementById("bSuivre").onclick = () => { suivre = !suivre; if (suivre && vue.s < 20) vue.s = 20; dessiner(); };
+document.querySelectorAll("[data-z]").forEach(b => b.onclick = () => zoom(b.dataset.z));
+
+// ---------- souris et clavier ----------
+let glisse = null;
+cv.addEventListener("wheel", e => {
+  e.preventDefault(); const b = cv.getBoundingClientRect(), X = e.clientX - b.left, Y = e.clientY - b.top;
+  const [x, y] = monde(X, Y); vue.s *= Math.exp(-e.deltaY * 0.0015);
+  vue.cx = x - (X - b.width / 2) / vue.s; vue.cy = y + (Y - b.height / 2) / vue.s; dessiner();
+}, { passive: false });
+cv.addEventListener("mousedown", e => { glisse = [e.clientX, e.clientY, vue.cx, vue.cy]; suivre = false; cv.style.cursor = "grabbing"; });
+window.addEventListener("mouseup", () => { glisse = null; cv.style.cursor = "grab"; });
+window.addEventListener("mousemove", e => { if (!glisse) return; vue.cx = glisse[2] - (e.clientX - glisse[0]) / vue.s; vue.cy = glisse[3] + (e.clientY - glisse[1]) / vue.s; dessiner(); });
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT") return;
+  if (e.key.startsWith("Arrow")) attente = -1;
+  if (e.key === "ArrowRight") { step = Math.min(step + 1, hist().p.length); maj(); e.preventDefault(); }
+  if (e.key === "ArrowLeft") { step = Math.max(step - 1, 1); maj(); e.preventDefault(); }
+  if (e.key === "ArrowDown") { choisirHistoire(idx + 1); e.preventDefault(); }
+  if (e.key === "ArrowUp") { choisirHistoire(idx - 1); e.preventDefault(); }
+  if (e.key === " ") { document.getElementById("bLecture").click(); e.preventDefault(); }
+});
+window.addEventListener("resize", () => { taille(); dessiner(); });
+
+// ---------- animation ----------
+function boucle(t) {
+  const dt = (t - dernier) / 1000; dernier = t;
+  if (lecture && cat && histoires().length) {
+    acc += dt * +document.getElementById("selVit").value;
+    if (acc >= 1) {
+      const p = hist().p; step = Math.min(step + Math.floor(acc), p.length); acc %= 1;
+      if (step >= p.length) {
+        lecture = false; boutonLecture();
+        if (document.getElementById("chkDefile").checked) attente = +document.getElementById("selPause").value;
+      }
+      maj();
+    }
+  } else if (attente > 0) {
+    attente -= dt;
+    if (attente <= 0) choisirHistoire(idx + 1);     // défilé : histoire suivante, lecture relancée
+  }
+  requestAnimationFrame(boucle);
+}
+
+// ---------- légende ----------
+(function legende() {
+  const g = document.getElementById("legende");
+  let h = "<b>Milieux</b><br>" + MIL.map((m, i) => `<span class="pastille" style="background:${COUL[i]}"></span>${m}`).join(" &nbsp;")
+    + ` &nbsp;<span class="pastille" style="background:#e4e4e4"></span>zone tuée (au-delà des lignes rouges)`;
+  h += "<br><br><b>Événements</b><br>○ choc élastique &nbsp; <span style='color:#4cc3ff'>●</span> diffusion thermique &nbsp; <span style='color:#ff9800'>▲</span> inélastique<br>"
+    + "✖ absorption &nbsp; <span style='color:#d22'>○</span> perdu &nbsp; <span style='color:#e0b000'>★</span> entrée dans D &nbsp; · frontière de milieu";
+  const g2 = STOPS.map(([t, c]) => `rgb(${c.join(",")}) ${t * 100}%`).join(",");
+  h += `<br><br><b>Énergie du neutron (couleur du trajet)</b><div id="barre" style="background:linear-gradient(to right,${g2})"></div>`;
+  const pos = eV => ((Math.log10(eV) - LMIN) / (LMAX - LMIN) * 100).toFixed(1) + "%";
+  h += `<div style="position:relative;height:14px;font-size:11px;color:#555">` +
+    [[0.0253, "0.025 eV"], [1, "1 eV"], [1e3, "1 keV"], [1e6, "1 MeV"]].map(([e, s]) => `<span style="position:absolute;left:${pos(e)};transform:translateX(-50%)">${s}</span>`).join("") + "</div>";
+  g.innerHTML = h;
+})();
+
+taille(); zoom("tout"); remplirCats(); requestAnimationFrame(boucle);
+</script>
+</body>
+</html>
