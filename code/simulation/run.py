@@ -37,8 +37,8 @@ def progress_bar(done, N, elapsed):
 
 def run(N, R_ext=None, r_D=R_D_DEFAULT, N_slices=20, N_evt_max=10_000_000, seed=1,
         data=None, source_tables=None, name=None, bar=False,
-        implicit_capture=False, detector_expectation=False, W_0=0.2, target_track_length=False,
-        door_splitting=False, n_door_slices=4, spectrum=False):
+        implicit_capture=False, detector_expectation=False, W_0=0.05, target_track_length=False,
+        door_splitting=False, n_door_slices=8, spectrum=False):
     """
     One configuration (R_ext = None: no sphere): N histories, detector radius r_D, N_slices slices
     in the iron, at most N_evt_max events per history, seed seed. Variance reduction: implicit_capture

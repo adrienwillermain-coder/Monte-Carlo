@@ -25,6 +25,7 @@ Tasks: `target` (1a), `detector` (1b), `iron` (1c), `global` (1a, 1b and 1c, 5 c
 Results are printed in the terminal and figures are shown in windows: nothing is written to disk.
 Variance reduction (implicit capture + Russian roulette, expected value at the detector, track length in the
 target, splitting in the door) is switched on or off at the top of `main.py` (all `False`: analog simulation).
+Iron profile of the report (1c): analog simulation, `N_SLICES = 200` (0.05 cm slices; default 20) and `python main.py 5e8 iron` (long run, about 2.5 h).
 
 Indicative run time: about 1 min for $10^6$ histories per configuration.
 
